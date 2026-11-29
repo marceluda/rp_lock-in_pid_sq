@@ -20,6 +20,48 @@ because this is a new App (the 0.x / 1.x numbers would suggest a version for the
 exist for this App).
 
 
+## v2.0.13 - 2026-11-29 - POST <App>/data: the fd leak of POST /data in nginx fixed (Lua endpoint; port of lock_in+pid_harmonic 2.3.34; C controller + web page + nginx.conf + control_finn.py, FPGA unchanged)
+
+Every `POST /data` (the params sent by the page, its probe of the loaded App, `scope_stop()` / `scope_mode()` / `scope_auto()` of `control_finn.py`)
+left its connection open in the nginx worker of the board until the worker died (1 fd per POST, also on OS 2.07;
+`reportes/nginx_close_wait.md`, `nginx_close_wait_faseB.md`, Apps folder): the `rp_module` of the Ecosystem never
+finalizes those requests. Fix: variant **L** of `reportes/portar_fix_nginx_masters.md`, the same as `lock_in+pid_harmonic`
+2.3.34 (`rp_lock-in_pid_h` `3a5f7c1` + `02423fe`, board test PASS on OS 2.07 and 2.04-35 for its build 77). GET /data
+(polling) does not leak and is unchanged; the App keeps running when the tab is closed, as before.
+
+- ADDED `location = /lock_in+pid_square/data` in `nginx.conf` -> `lua/data.lua` (LuaJIT FFI, in the nginx worker):
+  reads the body with `ngx.req.read_body()` (the request is finalized: no fd left), calls `rp_lua_data()` of the
+  `controllerhf.so` only if this App is the one the rp_module runs (`rp_module_ctx`: `app.id` and `app.init_func`; a
+  `.so` only still mapped after the App list of the menu is never called) through `dlopen(RTLD_NOW | RTLD_NOLOAD)`
+  (never a second copy). Same JSON in and out as POST /data; with another App running it answers status ERROR and that
+  App's id ('' if none); a body that is not JSON gets status ERROR; more than `PARAMS_NUM` params, status ERROR "Too many
+  parameters", nothing applied; without `rp_module_ctx`, HTTP 404 (the clients then use POST /data).
+- ADDED the sources **common to the lock-in Apps** (`lockin-transport-common v1`, canonical copy in `rp_lock-in_pid_h`,
+  copied with its `resources/sync_transport.sh --apply`; do not edit them here): `src/lua_data.c` (frozen FFI signature
+  `const char *rp_lua_data(const char *body, int len)`), `src/lua_json.c` / `lua_json.h` (symbols hidden), `lua/data.lua`
+  (rev 1.1, App id from the URI) and the `[LUA DATA]` block of `index.html`. App id of the C answers:
+  `-DLUA_DATA_APP_ID` = the App folder (`src/Makefile`).
+- CHANGED page: `probeApp()` and `postParamsChunks()` POST through `appDataPost()` ([LUA DATA]) to `<App>/data`; if it
+  answers **404/405** (App installed and nginx not restarted, or an older install) the same body goes to `/data` as
+  before, and so do the next POSTs until the next `probeApp()` (page load, Retry, Restart). Timeouts and other errors are
+  not a fallback. Timeout of the probe 6 s (`app_data_probe_timeout`). Force X, claim / cautious mode, chunks of 600 B,
+  deferred sends: unchanged.
+- CHANGED `control_finn.py` (http_version): `_data_url()` / `_data_post()` of lock_in+pid_harmonic 2.3.34: `<App URL>/data`,
+  `/data` from the first 404/405 (or non JSON) answer on (`rp.osc.data_endpoint` 'app' / 'root'); "Application not
+  loaded" is not a fallback. Old `control_finn.py` <-> new App: works through `/data` (leaks as before).
+- Packaging (`Makefile`): `lua/` in `target/`, `make upload` and `upload_app.sh`. The zip / tar.gz take only the entries of
+  the App (`lock_in+pid_square`, `resources`, `upload_app.sh`, `CHANGELOG.md`, `README.md`), not `*`; `pkg_check` stops the build
+  if `target/` holds anything else; `make tar` also writes `archive/<package>.md5` (md5 of every file of the package).
+  **After installing, restart nginx** (`systemctl restart redpitaya_nginx`) so that it reads the new location; until
+  then the page and the script use `/data` (and leak) but work.
+- Tests: `test/lua_data_test.py` (47 checks; host build of `lua_data.c` + `lua_json.c` +
+  `test/lua_api_mock.c`, loaded / unloaded by `test/rp_module_mock.c`; old client = `control_finn.py` of 2.0.12 (`0858b32`));
+  `test/lua_data_page_sim.js` (26 checks; the page of 2.0.12 fails 22). The harnesses of `lock_capture_ui_sim`,
+  `lock_ctrl_ui_sim`, `osc_presets_sim` and `config_load_window_sim` load [LUA DATA]; `auto_set_c_sim` defines the id.
+  All the other sims and C tests pass.
+- `controllerhf.so` rebuilt; FPGA unchanged. Package `lock_in+pid_square-2.0.13-24-devbuild` (not tested on a board yet; guide in
+  `reportes/`, Apps folder).
+
 ## v2.0.12 - 2026-11-26 - Calibration of the EEPROM in the universal format (5 / 6, Gen2), ADC offset subtracted, calibration in the display (Raw Mode off), Raw Mode = plain integers (port of lock_in+pid_harmonic 2.3.33 = lock_in+pid 2.2.17; C controller + web page, FPGA unchanged)
 
 Port of `rp_lock-in_pid_h` **v2.3.33** (`a502b55`), which ports the calibration work of `rp_lock-in_pid` **v2.2.17**

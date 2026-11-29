@@ -20,7 +20,8 @@ loop, controlled from a web page or remotely over HTTP.
 
 ## Version 2.0.x (Ecosystem 2.0)
 
-Current version: **2.0.12** (branch `master`; package `archive/lock_in+pid_square-2.0.12-22-devbuild`). The major number 2 marks, as in the 2.x series of the other Apps
+Current version: **2.0.13** (branch `master`; package `archive/lock_in+pid_square-2.0.13-24-devbuild`; after installing it, restart nginx
+(`systemctl restart redpitaya_nginx`) so that the endpoint `/lock_in+pid_square/data` exists). The major number 2 marks, as in the 2.x series of the other Apps
 (lock_in+pid 2.2.x, lock_in+pid_harmonic 2.3.x, lock_in+pid_harmonic2 2.4.x), the version for the Red Pitaya
 **Ecosystem 2.0** (e.g. `RedPitaya_OS_2.04`), with the FPGA built in Vivado 2020.1 (project structure of
 [RedPitaya-FPGA](https://github.com/RedPitaya/RedPitaya-FPGA)). There is no version for the 0.9x / 1.0 ecosystems.
@@ -85,6 +86,10 @@ Current version: **2.0.12** (branch `master`; package `archive/lock_in+pid_squar
   1 V); Raw Mode shows the plain integers everywhere
   ([doc/Usage.md](doc/Usage.md#volts-in-the-display-calibration-v2012)). Lock-in display titles back after Raw Mode
   off. Same FPGA; not tested on a board yet. See the [CHANGELOG](CHANGELOG.md).
+- 2.0.13 (port of lock_in+pid_harmonic 2.3.34): **the POSTs no longer leave connections open in the nginx of the board**
+  (each `POST /data` of the Ecosystem left one until nginx was restarted; after ~1000 the web server stopped answering).
+  The page and `control_finn.py` post to the App's own endpoint `/lock_in+pid_square/data` (Lua, same JSON), and fall back to `/data`
+  only if it is not there. See [doc/Remote.md](doc/Remote.md#data-the-scope-of-the-c-controller). Same FPGA; not tested on a board yet.
 
 ![Ramp Controller of v2.0.10: tab freq (100 Hz triangle, Amp. p-p 8000) and Lock osc. screen: the scope on Scan floor with the window 0 … T/2, the rise of Ramp A (red)](.README/ramp_controller_lock_osc_screen_v2.0.10.jpg)
 
